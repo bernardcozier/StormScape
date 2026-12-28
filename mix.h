@@ -99,7 +99,7 @@ static void renderObjects(float **out,int frames,float level,float *peak,unsigne
   for(unsigned i=0;i<f.n;i++){
    if(trimSteps){trimGain+=(trimTarget-trimGain)/trimSteps;if(!--trimSteps)trimGain=trimTarget;}
    for(int c=0;c<12;c++){
-    float value=f.pcm[i][c]*trimGain;
+    float value=f.pcm[i][c]*trimGain*2.2387211f; // +7.0 dB for Windows Spatial
     out[c][offset+i]=fmaxf(-1.f,fminf(1.f,value));
     peak[0]=fmaxf(peak[0],fabsf(out[c][offset+i]));
    }
