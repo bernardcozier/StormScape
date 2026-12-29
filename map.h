@@ -7,7 +7,7 @@ static float axis(int n){
 }
 static void moveMarker(HWND w,int x,int y){
  AcquireSRWLockExclusive(&lock);
- if(mapDrag==1){target.x=axis(x-CX);target.z=axis(MAP_CY-y);}
+ if(mapDrag==1){if(!displayedPanEdge&&!(panEnabled&&request>0)){target.x=axis(x-CX);target.z=axis(MAP_CY-y);}}
  else target.y=fminf(1.f,fmaxf(0.f,(MAP_CY-y)/(float)RAD));
  ReleaseSRWLockExclusive(&lock);
  InvalidateRect(w,NULL,FALSE);

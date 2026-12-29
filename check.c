@@ -14,7 +14,7 @@ int main(){
  if(i==573768)assert(phase[0]==1&&phase[1]==1&&phase[2]==1&&phase[3]==1);
  unsigned off=0;
  for(int j=0;j<4;j++){
- float expected=side<0?0:ear_samples[off+side%lengths[j]]*2*(side<720000?side/1200000.f:fminf(1,.6f+(side-720000)/600000.f));
+ float expected=side<0?0:ear_samples[off+side%lengths[j]]*1.5f*(side<720000?side/1200000.f:fminf(1,.6f+(side-720000)/600000.f));
  assert(fabsf(a[j]-expected)<1e-7);
  off+=lengths[j];
  }
@@ -54,7 +54,9 @@ int main(){
  for(int k=0;k<480*channels;k++)assert(out[k]==0);
  for(int j=0;j<8;j++)assert(phase[j]==(69*48000+9*480-(j==4?175008:0)-(j<4?SIDE_START:BG_START))%(j<4?lengths[j]:bgLen[j-4]));
  renderRain(out,480,1,tmp,0);
- for(int g=0;g<9;g++)assert(groupLevel[g]==RAMP);
+ for(int g=0;g<10;g++)assert(groupLevel[g]==(g>=8?2400:480));
+ for(int i=480;i<RAMP;i++){float row[12]={0};applyMutes(row,0);}
+ for(int g=0;g<10;g++)assert(groupLevel[g]==RAMP);
  puts("Mute and phase checks passed");
  restartMix(45);assert(trimSetting==45);
  assert(elapsed==0&&gain==0&&leftCursor==0&&rightCursor==0);
@@ -100,6 +102,7 @@ int main(){
     int j=(int)i-(m==6?(int)times[k]:0);
     if(j<0||j>=lengthsHit[k])continue;
     float env=fminf(1,fminf(j,lengthsHit[k]-1-j)/240.f);
+    if(k==2)env=fminf(env,(lengthsHit[k]-1-j)/47999.f);
     audio+=strikes[k][j]*(k<2?2:4)*env;
     if(k!=1)sub+=bass[k][j]*3*env;
    }

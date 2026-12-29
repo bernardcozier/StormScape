@@ -14,9 +14,9 @@ static unsigned playing,played,playDuration,litHits;
 static float displayedPanEdge;
 static volatile LONG request,panEnabled=1;
 static int dragLfe;
-static volatile LONG invertLfe;
-static int sliderValue(int x,int lfe){
- int width=lfe?200:320;
+enum { SLIDER_WIDTH=320 };
+static int sliderValue(int x){
+ int width=SLIDER_WIDTH;
  return x<=326?0:x>=326+width?100:((x-326)*100+width/2)/width;
 }
 static const int overheadOrder[4]={2,3,0,1};
@@ -66,7 +66,7 @@ static int processBlock(BYTE *b,float **objects,int n){
   updateThunder(which,panEnabled);
   if(which>0)InterlockedExchange(&paused,0);
   float pk[8]={0};int idle=paused;
-  if(!objects)setPolarity(invertLfe,idle || !mode || !playhead);
+
   setLfeBoost(lfeBoost,idle || !mode);
   if(!idle){
    if(objects)renderObjects(objects,n,volume*.01f,pk,muteMask);
@@ -187,10 +187,10 @@ static const wchar_t *rainMuteStatus(unsigned mask){
  if((mask&1024u)||(mask&6144u)==6144u)groups|=4u;
  return messages[groups];
 }
-static int overheadCount(unsigned mask){
- if(mask&2u)return 0;
+static int rainCount(unsigned mask,unsigned group,unsigned first,int total){
+ if(mask&group)return 0;
  int count=0;
- for(int i=0;i<4;i++)if(!(mask&(4u<<i)))count++;
+ for(int i=0;i<total;i++)if(!(mask&(first<<i)))count++;
  return count;
 }
 static const wchar_t *overheadState(int count,int startup,int ready){
@@ -209,10 +209,12 @@ static void draw(){
  txt(22,10,435,28,INK,L"StormScape   /   10 Layers Rain");
  txt(468,17,200,16,SEA,L"Stereo Headphones");
  box(22,60,636,113,PANEL);
- txt(38,70,196,18,AMBIENT_COLOR,L"Ambient Rain (2)");
- txt(245,70,180,18,SEA,L"Side Rain (4)");
  LONG mask=muteMask;
- int count=overheadCount(mask);
+ swprintf(str,100,L"Ambient Rain (%d)",rainCount(mask,1024,2048,2));
+ txt(38,70,196,18,AMBIENT_COLOR,str);
+ swprintf(str,100,L"Side Rain (%d)",rainCount(mask,1,64,4));
+ txt(245,70,180,18,SEA,str);
+ int count=rainCount(mask,2,4,4);
  swprintf(str,100,L"Overhead Rain (%d)",count);
  txt(436,70,210,18,OVERHEAD_COLOR,str);
  swprintf(str,100,L"%ls     %.4f s   /   %.4f s",!online?L"Waiting":paused?L"Paused":t<AMB_FADE?L"Ambient Rain fade":t<SIDE_START?L"Ambient Rain":t<SIDE_START+EAR_FADE?L"Side Rain fade":t<BG_START?L"Ambient + Side Rain":t<BG_FULL?L"Overhead Rain fade":L"All ten looping",t/48000.,BG_FULL/48000.);
@@ -230,12 +232,9 @@ static void draw(){
    else swprintf(str,100,L"Thunder LFE +%ld dB",value/10);
    y-=6;
    txt(326,243,80,13,DIM,L"+0 dB");
-   alignedText(446,243,80,13,DIM,L"+10 dB",DT_RIGHT);
-   int enabled=online&&!activeW&&!wantW,on=enabled&&invertLfe;
-   box(540,223,118,36,on?GOLD:enabled?SLATE:PANEL);
-   alignedText(540,228,118,16,on?BG:enabled?GOLD:DIM,L"Invert LFE",DT_CENTER);
+   alignedText(326+SLIDER_WIDTH-80,243,80,13,DIM,L"+10 dB",DT_RIGHT);
   }else swprintf(str,100,L"Volume   %ld%%",value);
-  int width=i?200:320;
+  int width=SLIDER_WIDTH;
   txt(153,y,169,i?16:17,i?GOLD:INK,str);box(326,y+10,width,6,SLATE);
   box(326,y+10,value*width/100,6,i?GOLD:SEA);
   box(322+value*width/100,y+4,8,18,INK);
@@ -320,6 +319,11 @@ static LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM k,LPARAM l){
     InterlockedExchange(&request,1+(x-680)/170+3*((y-470)/44));
    else if(abs(y-MAP_CY)<=RAD+14){
     mapDrag=abs(x-CX)<=RAD+14?1:abs(x-HX)<=31?2:0;
+    if(mapDrag==1){
+     AcquireSRWLockShared(&lock);
+     if(displayedPanEdge || (panEnabled && request>0))mapDrag=0;
+     ReleaseSRWLockShared(&lock);
+    }
     if(mapDrag){SetCapture(w);moveMarker(w,x,y);}
    }
    return 0;
@@ -344,18 +348,13 @@ static LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM k,LPARAM l){
   }
   if(online&&x>=22&&x<132&&y>=182&&y<218)InterlockedXor(&paused,1);
   if(online&&x>=22&&x<132&&y>=223&&y<259){InterlockedExchange(&request,0);InterlockedExchange(&restartRequested,1);}
-  if(y>=223&&y<259&&x>=540&&x<658){
-   if(online&&!activeW&&!wantW)InterlockedXor(&invertLfe,1);
-   InvalidateRect(w,NULL,FALSE);return 0;
-  }
-  if(y>=219&&x>534)return 0;
   if(x<318||x>654||y<182||y>257)return 0;
   dragLfe=y>=219;SetCapture(w);
-  if(dragLfe)InterlockedExchange(&lfeBoost,sliderValue(x,1));
+  if(dragLfe)InterlockedExchange(&lfeBoost,sliderValue(x));
  case WM_CAPTURECHANGED:mapDrag=0;return 0;
  case WM_MOUSEMOVE:
   if(mapDrag&&GetCapture()==w){moveMarker(w,x,y);return 0;}
-  if(GetCapture()==w){int v=sliderValue(x,dragLfe);InterlockedExchange(dragLfe?&lfeBoost:&volume,v<0?0:v>100?100:v);}return 0;
+  if(GetCapture()==w){int v=sliderValue(x);InterlockedExchange(dragLfe?&lfeBoost:&volume,v<0?0:v>100?100:v);}return 0;
  case WM_LBUTTONUP:ReleaseCapture();return 0;
  case WM_DESTROY:PostQuitMessage(0);return 0;
  }
@@ -363,7 +362,7 @@ static LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM k,LPARAM l){
 }
 int WINAPI wWinMain(HINSTANCE h,HINSTANCE p,LPWSTR args,int show){
  LARGE_INTEGER stamp={0};QueryPerformanceCounter(&stamp);seed=(stamp.LowPart^GetCurrentProcessId()^GetTickCount())|1u;
- initMix();WNDCLASSW c={0};c.hInstance=h;c.lpfnWndProc=proc;c.hCursor=LoadCursor(NULL,IDC_ARROW);c.lpszClassName=L"StormScape";RegisterClassW(&c);
+ initMix(); WNDCLASSW c={0};c.hInstance=h;c.lpfnWndProc=proc;c.hCursor=LoadCursor(NULL,IDC_ARROW);c.lpszClassName=L"StormScape";RegisterClassW(&c);
  DWORD style=WS_CAPTION|WS_MINIMIZEBOX|WS_SYSMENU;RECT r={0,0,1202,690};AdjustWindowRect(&r,style,0);
  HWND w=CreateWindowW(c.lpszClassName,L"StormScape Stereo  /  10 Layers Rain",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,h,NULL);
  if(!w)return 2;

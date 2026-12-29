@@ -55,7 +55,7 @@ static void nextFrame(float *pcm,float level){
  float ramp=t>=EAR_FADE?1:t<720000?t/1200000.f:.6f+(t-720000)/600000.f;
  unsigned offset=0;
  for(int j=0;j<4;j++){
-  pcm[j]=ear_samples[offset+phase[j]]*ramp*2.f*level;
+  pcm[j]=ear_samples[offset+phase[j]]*ramp*1.5f*level;
   if(++phase[j]==lengths[j])phase[j]=0;
   offset+=lengths[j];
  }
@@ -99,7 +99,8 @@ static void renderObjects(float **out,int frames,float level,float *peak,unsigne
   for(unsigned i=0;i<f.n;i++){
    if(trimSteps){trimGain+=(trimTarget-trimGain)/trimSteps;if(!--trimSteps)trimGain=trimTarget;}
    for(int c=0;c<12;c++){
-    float value=f.pcm[i][c]*trimGain*2.2387211f; // +7.0 dB for Windows Spatial
+    // +5 dB before Windows Spatial on every object, including LFE.
+    float value=f.pcm[i][c]*trimGain*1.778279410f;
     out[c][offset+i]=fmaxf(-1.f,fminf(1.f,value));
     peak[0]=fmaxf(peak[0],fabsf(out[c][offset+i]));
    }
