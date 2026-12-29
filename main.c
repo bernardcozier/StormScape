@@ -364,7 +364,7 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE p,LPWSTR args,int show){
  LARGE_INTEGER stamp={0};QueryPerformanceCounter(&stamp);seed=(stamp.LowPart^GetCurrentProcessId()^GetTickCount())|1u;
  initMix(); WNDCLASSW c={0};c.hInstance=h;c.lpfnWndProc=proc;c.hCursor=LoadCursor(NULL,IDC_ARROW);c.lpszClassName=L"StormScape";RegisterClassW(&c);
  DWORD style=WS_CAPTION|WS_MINIMIZEBOX|WS_SYSMENU;RECT r={0,0,1202,690};AdjustWindowRect(&r,style,0);
- HWND w=CreateWindowW(c.lpszClassName,L"StormScape Stereo  /  10 Layers Rain",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,h,NULL);
+ HWND w=CreateWindowW(c.lpszClassName,L"StormScape Stereo  /  Experimental Integer + Smooth",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,h,NULL);
  if(!w)return 2;
  quit=CreateEvent(NULL,TRUE,FALSE,NULL);finishInfo=quit;refreshInfo=CreateEvent(NULL,FALSE,FALSE,NULL);
  HANDLE monitor=CreateThread(NULL,0,monitorDevice,NULL,0,NULL);

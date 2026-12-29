@@ -10,7 +10,7 @@ static int outputLayout(int count,unsigned mask){
 static const float *bank;
 static int peakIndex[2][24];
 typedef float StereoIR[2][LEN];
-static void buildKernel(StereoIR dst,float x,float z,float height,int fractional){
+static void buildKernel(StereoIR dst,float x,float z,float height){
  const float *ir=bank;
  const int ring[3][8]={{0,3,7,11,14,10,6,2},{1,5,9,13,15,12,8,4},{16,18,20,22,23,21,19,17}};
  memset(dst,0,sizeof(StereoIR));
@@ -30,28 +30,12 @@ static void buildKernel(StereoIR dst,float x,float z,float height,int fractional
    mean/=sum;
    for(int j=0;j<24;j++)if(w[j]){
     float delta=d*(mean-peak[j]);
-    if(fractional){
-     // Four-point Lagrange delay. Keep every tap inside the padded kernel.
-     float delay=fmaxf(0,fminf(LEN-NT,PAD+delta));
-     int base=(int)delay;
-     const float *src=ir+(2*j+e)*NT;
-     if(delay==base){accumulate(dst[e]+base,src,NT,w[j]);continue;}
-     int first=base<1?0:base-1;
-     if(first>LEN-NT-3)first=LEN-NT-3;
-     float u=delay-first;
-     for(int k=0;k<4;k++){
-      float weight=w[j];
-      for(int q=0;q<4;q++)if(q!=k)weight*=(u-q)/(k-q);
-      accumulate(dst[e]+first+k,src,NT,weight);
-     }
-     continue;
-    }
     int off=(int)fminf(320,fmaxf(0,PAD+roundf(delta)));
     accumulate(dst[e]+off,ir+(2*j+e)*NT,NT,w[j]);
    }
   }
 }
-static void kernel(int c,float x,float z,float height){buildKernel(kernels[c],x,z,height,c==8);}
+static void kernel(int c,float x,float z,float height){buildKernel(kernels[c],x,z,height);}
 static Point3 last;
 static void prepareStereo(const float *ir){
  last.x=2;if(bank!=ir){bank=ir;
@@ -74,12 +58,11 @@ static float returnGain(void){
  return (float)returnFrame++/(RETURN_FRAMES-1);
 }
 static void stereoFrame(const Frame*f,float out[][16]){
- // Interpolate thunder filter coefficients for one input block only on
- // height changes or manual map motion. Leave automatic X alone.
- int manualXZ=!panRunning && (moving.x!=last.x || moving.z!=last.z);
- int rampFilter=last.x!=2 && (moving.y!=last.y || manualXZ);
+ // Ramp between integer-aligned filters for all movement, including auto pan.
+ int changed=moving.x!=last.x || moving.y!=last.y || moving.z!=last.z;
+ int rampFilter=last.x!=2 && changed;
  if(rampFilter)memcpy(kernels[12],kernels[8],sizeof(StereoIR));
- if(moving.x!=last.x||moving.y!=last.y||moving.z!=last.z){
+ if(changed){
   kernel(8,moving.x,moving.z,moving.y);last=moving;
  }
  for(int c=0;c<12;c++)if(c!=9)for(unsigned i=0;i<f->n;i++){
